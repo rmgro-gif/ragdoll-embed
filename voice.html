@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+  <html>
+  <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RAGDOLL Voice Absorption</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+        background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    color: #333;
+}
+  #swell-bar {
+    width: 80%;
+    height: 24px;
+    background: #eee;
+        border-radius: 12px;
+    overflow: hidden;
+    margin: 16px 0;
+}
+  #swell-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #f5c542, #e84545);
+          border-radius: 12px;
+    transition: width 0.1s ease;
+}
+  #status {
+    font-size: 14px;
+    opacity: 0.7;
+    margin-top: 8px;
+}
+  #level {
+    font-size: 48px;
+    font-weight: bold;
+}
+</style>
+  </head>
+  <body>
+  <div id="level">0%</div>
+  <div id="swell-bar"><div id="swell-fill"></div></div>
+  <div id="status">Tap ABSORB to start</div>
+
+<script>
+// RAGDOLL - Voice Absorption via Web Audio API
+// No audio is stored - volume level only
+
+let audioCtx, analyser, microphone, animFrame;
+let isListening = false;
+let swellLevel = 0;
+
+// Request mic permission and start analyzing
+async function startMic() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true }
+  });
+
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    microphone = audioCtx.createMediaStreamSource(stream);
+    microphone.connect(analyser);
+
+    isListening = true;
+    measureVolume();
+    postToGlide('MicActive', true);
+    document.getElementById('status').textContent = 'Listening... SCREAM!';
+} catch (err) {
+      document.getElementById('status').textContent = 'Mic access needed';
+    alert('Mic access needed to scream - please allow it');
+}
+}
+
+// Measure volume every ~16ms (60fps)
+function measureVolume() {
+    if (!isListening) return;
+
+  const dataArray = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(dataArray);
+
+  // Average volume (0-255)
+  const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+
+  // Map to swell percentage and add (cap at 100)
+  const swellIncrease = (avg / 255) * 8;
+  swellLevel = Math.min(100, swellLevel + swellIncrease);
+
+  // Update UI
+  document.getElementById('level').textContent = Math.round(swellLevel) + '%';
+  document.getElementById('swell-fill').style.width = swellLevel + '%';
+
+  // Update Glide columns
+  postToGlide('SwellLevel', Math.round(swellLevel));
+  postToGlide('DollState', swellLevel >= 90 ? 'ready_to_pop' : 'absorbing');
+
+  // Auto-stop when full
+  if (swellLevel >= 100) {
+    document.getElementById('status').textContent = 'FULL! Ready to POP!';
+    stopMic();
+    return;
+  }
+
+  animFrame = requestAnimationFrame(measureVolume);
+}
+
+// Stop mic cleanly
+function stopMic() {
+    isListening = false;
+  cancelAnimationFrame(animFrame);
+  if (microphone) microphone.disconnect();
+  if (audioCtx) audioCtx.close();
+  postToGlide('MicActive', false);
+}
+
+// Communication with Glide parent frame
+function postToGlide(key, value) {
+    if (window.parent && window.parent !== window) {
+    window.parent.postMessage({
+            type: 'glide',
+            key: key,
+            value: value
+      }, '*');
+    }
+}
+
+// Listen for messages from Glide
+window.addEventListener('message', function(event) {
+    if (event.data && event.data.action === 'startMic') {
+    startMic();
+    }
+  if (event.data && event.data.action === 'stopMic') {
+    stopMic();
+  }
+  // Also support simple string commands
+  if (event.data === 'startMic') startMic();
+  if (event.data === 'stopMic') stopMic();
+});
+</script>
+  </body>
+  </html>
