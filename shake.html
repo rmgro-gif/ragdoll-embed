@@ -1,112 +1,229 @@
 <!DOCTYPE html>
 <html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RAGDOLL Shake Detection</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    background: transparent;
-    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 100vh;
-    color: #333;
-  }
-  #shake-count { font-size: 48px; font-weight: bold; }
-  #shake-status { font-size: 14px; opacity: 0.7; margin-top: 8px; }
-  #permission-btn {
-    display: none; padding: 16px 32px; font-size: 18px;
-    font-weight: bold; background: #e84545; color: white;
-    border: none; border-radius: 12px; cursor: pointer; margin-top: 16px;
-  }
-  #permission-btn.show { display: block; }
-</style>
-</head>
-<body>
-<div id="shake-count">0 shakes</div>
-<div id="shake-status">Waiting for permission...</div>
-<button id="permission-btn" onclick="requestShakePermission()">Enable Shake</button>
-<script>
-let lastX, lastY, lastZ;
-let shakeCount = 0;
-let lastShakeTime = 0;
-const SHAKE_THRESHOLD = 15;
-const COOLDOWN_MS = 300;
-let SHAKES_NEEDED = 12;
+ <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAGDOLL Shake Detection</title>
+   <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+               background: transparent;
+               font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+               display: flex;
+               flex-direction: column;
+               align-items: center;
+               justify-content: center;
+               min-height: 100vh;
+               color: #333;
+        }
+        #shake-count { font-size: 48px; font-weight: bold; }
+        #shake-status { font-size: 14px; opacity: 0.7; margin-top: 8px; }
+        #quote-display {
+               margin-top: 20px;
+               padding: 16px;
+               font-size: 18px;
+               font-style: italic;
+               text-align: center;
+               max-width: 90%;
+               display: none;
+               color: #222;
+        }
+        #quote-display.gold {
+               color: #b8860b;
+               font-weight: bold;
+        }
+        #permission-btn {
+               display: none;
+               padding: 16px 32px;
+               font-size: 18px;
+               font-weight: bold;
+               background: #e84545;
+               color: white;
+               border: none;
+               border-radius: 12px;
+               cursor: pointer;
+               margin-top: 16px;
+        }
+        #permission-btn.show { display: block; }
+      </style>
+ </head>
+ <body>
+    <div id="shake-count">0 shakes</div>div>
+    <div id="shake-status">Shake your phone!</div>div>
+    <div id="quote-display"></div>div>
+    <button id="permission-btn" onclick="requestShakePermission()">Enable Shake</button>button>
 
-function postToGlide(key, value) {
-  if (window.parent && window.parent !== window) {
-    window.parent.postMessage({ type: 'glide', key: key, value: value }, '*');
-  }
-}
+    <script>
+         let lastX, lastY, lastZ;
+         let shakeCount = 0;
+         let lastShakeTime = 0;
+         const SHAKE_THRESHOLD = 15;
+         const COOLDOWN_MS = 300;
+         let SHAKES_NEEDED = 12;
 
-function handleMotion(event) {
-  const acc = event.accelerationIncludingGravity;
-  if (!acc || acc.x === null) return;
-  if (lastX === undefined) { lastX = acc.x; lastY = acc.y; lastZ = acc.z; return; }
-  const delta = Math.abs(acc.x - lastX) + Math.abs(acc.y - lastY) + Math.abs(acc.z - lastZ);
-  const now = Date.now();
-  if (delta > SHAKE_THRESHOLD && (now - lastShakeTime) > COOLDOWN_MS) {
-    shakeCount++;
-    lastShakeTime = now;
-    postToGlide('ShakeCount', shakeCount);
-    document.getElementById('shake-count').textContent = shakeCount + ' shakes';
-    if (shakeCount >= SHAKES_NEEDED) { triggerPop(); }
-  }
-  lastX = acc.x; lastY = acc.y; lastZ = acc.z;
-}
+         // Read URL parameters
+         const params = new URLSearchParams(window.location.search);
+         const userEmail = params.get('email') || '';
+         const webhookUrl = params.get('webhook') || '';
+         const userStreak = params.get('streak') || '0';
+         const userSwellLevel = params.get('swell_level') || '0';
+         const userTotalPops = params.get('total_pops') || '0';
+         const userIsHardened = params.get('is_hardened') || 'false';
 
-function triggerPop() {
-  window.removeEventListener('devicemotion', handleMotion);
-  shakeCount = 0;
-  const isGold = Math.random() < 0.01;
-  postToGlide('DollPopped', true);
-  postToGlide('IsGoldPop', isGold);
-  postToGlide('PopTimestamp', new Date().toISOString());
-  postToGlide('DollState', 'fresh');
-  postToGlide('ShakeCount', 0);
-  postToGlide('SwellLevel', 0);
-  postToGlide('HardenedDays', 0);
-  document.getElementById('shake-count').textContent = 'POP!';
-  document.getElementById('shake-status').textContent = isGold ? 'GOLD CONFETTI!' : 'She popped!';
-}
+         function postToGlide(key, value) {
+                if (window.parent && window.parent !== window) {
+                         window.parent.postMessage({
+                                    type: 'glide',
+                                    key: key,
+                                    value: value
+                         }, '*');
+                }
+         }
 
-async function requestShakePermission() {
-  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-    const result = await DeviceMotionEvent.requestPermission();
-    if (result === 'granted') {
-      window.addEventListener('devicemotion', handleMotion);
-      postToGlide('ShakeReady', true);
-      document.getElementById('shake-status').textContent = 'Shake your phone!';
-      document.getElementById('permission-btn').style.display = 'none';
-    }
-  } else {
-    window.addEventListener('devicemotion', handleMotion);
-    postToGlide('ShakeReady', true);
-    document.getElementById('shake-status').textContent = 'Shake your phone!';
-    document.getElementById('permission-btn').style.display = 'none';
-  }
-}
+         function handleMotion(event) {
+                const acc = event.accelerationIncludingGravity;
+                if (!acc || acc.x === null) return;
 
-window.addEventListener('message', function(event) {
-  if (event.data && event.data.shakesNeeded) { SHAKES_NEEDED = event.data.shakesNeeded; }
-  if (event.data === 'requestShakePermission' || (event.data && event.data.action === 'requestShakePermission')) {
-    requestShakePermission();
-  }
-});
+                if (lastX === undefined) {
+                         lastX = acc.x; lastY = acc.y; lastZ = acc.z;
+                         return;
+                }
 
-if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-  document.getElementById('permission-btn').classList.add('show');
-  document.getElementById('shake-status').textContent = 'Tap button to enable shake';
-} else {
-  window.addEventListener('devicemotion', handleMotion);
-  postToGlide('ShakeReady', true);
-  document.getElementById('shake-status').textContent = 'Shake your phone!';
-}
-</script>
-</body>
+                const delta = Math.abs(acc.x - lastX) + Math.abs(acc.y - lastY) + Math.abs(acc.z - lastZ);
+                const now = Date.now();
+
+                if (delta > SHAKE_THRESHOLD && (now - lastShakeTime) > COOLDOWN_MS) {
+                         shakeCount++;
+                         lastShakeTime = now;
+                         postToGlide('ShakeCount', shakeCount);
+                         document.getElementById('shake-count').textContent = shakeCount + ' shakes';
+
+                         if (shakeCount >= SHAKES_NEEDED) {
+                                    triggerPop();
+                         }
+                }
+
+                lastX = acc.x; lastY = acc.y; lastZ = acc.z;
+         }
+
+         function triggerPop() {
+                window.removeEventListener('devicemotion', handleMotion);
+                const finalShakeCount = shakeCount;
+                shakeCount = 0;
+
+                const isGold = Math.random() < 0.01;
+                const now = new Date();
+
+                // Update Glide via postMessage
+                postToGlide('DollPopped', true);
+                postToGlide('IsGoldPop', isGold);
+                postToGlide('PopTimestamp', now.toISOString());
+                postToGlide('DollState', 'fresh');
+                postToGlide('ShakeCount', 0);
+                postToGlide('SwellLevel', 0);
+                postToGlide('HardenedDays', 0);
+
+                document.getElementById('shake-count').textContent = 'POP!';
+                document.getElementById('shake-status').textContent = isGold ? 'GOLD CONFETTI!' : 'She popped!';
+
+                // Call Make.com webhook
+                if (webhookUrl && userEmail) {
+                         const payload = {
+                                    email: userEmail,
+                                    hour: now.getHours(),
+                                    weekday: ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][now.getDay()],
+                                    streak: parseInt(userStreak) || 0,
+                                    is_hardened: userIsHardened === 'true',
+                                    swell_level: parseInt(userSwellLevel) || 0,
+                                    total_pops: parseInt(userTotalPops) || 0,
+                                    is_gold_pop: isGold,
+                                    shake_count: finalShakeCount
+                         };
+
+                         document.getElementById('shake-status').textContent = 'Generating quote...';
+
+                         fetch(webhookUrl, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify(payload)
+                         })
+                         .then(resp => resp.text())
+                         .then(text => {
+                                    // Notify Glide to refresh data
+                                    postToGlide('WebhookComplete', true);
+                                    postToGlide('QuoteReady', true);
+                                    document.getElementById('shake-status').textContent = isGold ? 'GOLD CONFETTI!' : 'She popped!';
+
+                                    // Allow re-shake after 3 seconds
+                                    setTimeout(() => {
+                                                 document.getElementById('shake-count').textContent = '0 shakes';
+                                                 document.getElementById('shake-status').textContent = 'Shake your phone!';
+                                                 window.addEventListener('devicemotion', handleMotion);
+                                    }, 3000);
+                         })
+                         .catch(err => {
+                                    console.error('Webhook error:', err);
+                                    document.getElementById('shake-status').textContent = 'Pop recorded!';
+                                    setTimeout(() => {
+                                                 document.getElementById('shake-count').textContent = '0 shakes';
+                                                 document.getElementById('shake-status').textContent = 'Shake your phone!';
+                                                 window.addEventListener('devicemotion', handleMotion);
+                                    }, 3000);
+                         });
+                } else {
+                         // No webhook configured, just reset after delay
+                         setTimeout(() => {
+                                    document.getElementById('shake-count').textContent = '0 shakes';
+                                    document.getElementById('shake-status').textContent = 'Shake your phone!';
+                                    window.addEventListener('devicemotion', handleMotion);
+                         }, 3000);
+                }
+         }
+
+         async function requestShakePermission() {
+                if (typeof DeviceMotionEvent !== 'undefined' &&
+                              typeof DeviceMotionEvent.requestPermission === 'function') {
+                         const result = await DeviceMotionEvent.requestPermission();
+                         if (result === 'granted') {
+                                    window.addEventListener('devicemotion', handleMotion);
+                                    postToGlide('ShakeReady', true);
+                                    document.getElementById('shake-status').textContent = 'Shake your phone!';
+                                    document.getElementById('permission-btn').style.display = 'none';
+                         }
+                } else {
+                         window.addEventListener('devicemotion', handleMotion);
+                         postToGlide('ShakeReady', true);
+                         document.getElementById('shake-status').textContent = 'Shake your phone!';
+                         document.getElementById('permission-btn').style.display = 'none';
+                }
+         }
+
+         // Listen for messages from Glide parent
+         window.addEventListener('message', function(event) {
+                if (event.data && event.data.shakesNeeded) {
+                         SHAKES_NEEDED = event.data.shakesNeeded;
+                }
+                if (event.data === 'requestShakePermission' ||
+                              (event.data && event.data.action === 'requestShakePermission')) {
+                         requestShakePermission();
+                }
+         });
+
+         // Auto-start on platforms that don't need permission
+         if (typeof DeviceMotionEvent !== 'undefined' &&
+                     typeof DeviceMotionEvent.requestPermission === 'function') {
+                document.getElementById('permission-btn').classList.add('show');
+                document.getElementById('shake-status').textContent = 'Tap button to enable shake';
+         } else {
+                window.addEventListener('devicemotion', handleMotion);
+                postToGlide('ShakeReady', true);
+                document.getElementById('shake-status').textContent = 'Shake your phone!';
+         }
+    </script>
+ </body>
+</html>
+    </script>
+ </body>
+   </style></title>
+ </head>
 </html>
